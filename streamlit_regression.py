@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import numpy as np
 import tensorflow as tf
@@ -5,17 +6,21 @@ from sklearn.preprocessing import StandardScaler, LabelEncoder, OneHotEncoder
 import pandas as pd
 import pickle
 
-# Load the trained model safely with compile=False for Keras compatibility
-model = tf.keras.models.load_model('regression_model.h5', compile=False)
+# Get current directory path
+WORKDIR = os.path.dirname(os.path.abspath(__file__))
 
-# Load the encoders and scaler
-with open('label_encoder_gender.pkl', 'rb') as file:
+# Load the trained model safely using path relative to this script file
+model_path = os.path.join(WORKDIR, 'regression_model.h5')
+model = tf.keras.models.load_model(model_path, compile=False)
+
+# Load the regression-specific encoders and scaler
+with open(os.path.join(WORKDIR, 'label_encoder_gender_regression.pkl'), 'rb') as file:
     label_encoder_gender = pickle.load(file)
 
-with open('onehot_encoder_geo.pkl', 'rb') as file:
+with open(os.path.join(WORKDIR, 'onehot_encoder_geo_regression.pkl'), 'rb') as file:
     onehot_encoder_geo = pickle.load(file)
 
-with open('scaler.pkl', 'rb') as file:
+with open(os.path.join(WORKDIR, 'scaler_regression.pkl'), 'rb') as file:
     scaler = pickle.load(file)
 
 
@@ -48,15 +53,19 @@ input_data = pd.DataFrame({
 })
 
 # One-hot encode 'Geography'
-geo_encoded = onehot_encoder_geo.transform([[geography]]).toarray()
+geo_df = pd.DataFrame({'Geography': [geography]})
+geo_encoded = onehot_encoder_geo.transform(geo_df).toarray()
 geo_encoded_df = pd.DataFrame(geo_encoded, columns=onehot_encoder_geo.get_feature_names_out(['Geography']))
 
 # Combine one-hot encoded columns with input data
 input_data = pd.concat([input_data.reset_index(drop=True), geo_encoded_df], axis=1)
 
+# Reorder columns to match exact features fitted on scaler
+if hasattr(scaler, 'feature_names_in_'):
+    input_data = input_data[scaler.feature_names_in_]
+
 # Scale the input data
 input_data_scaled = scaler.transform(input_data)
-
 
 # Predict salary
 prediction = model.predict(input_data_scaled)
